@@ -1415,18 +1415,27 @@ window.printOldExcelSheet = function() {
         return da - db;
     });
 
-    function fmtProductCell(item) {
+   function fmtProductCell(item) {
     if (!item || !item.name) return '';
-    let txt = item.name;
-    // ✅ اللون
-    if (item.color) txt += ` - ${item.color}`;
+    const qty = Number(item.qty || 1);
+    let txt = '';
+    
+    // ✅ إضافة رقم الكمية قبل اسم المنتج لو أكبر من 1
+    if (qty > 1) {
+        txt += `${qty} `;
+    }
+    txt += item.name;
+    
     const w = item.customerWeight;
     const wMax = item.customerWeightMax;
     const l = item.customerLength;
     if (w && wMax && wMax !== w) txt += ` من ${w} إلى ${wMax}`;
     else if (w) txt += ` ${w}`;
     if (l) txt += ` / ${l}`;
-    if (item.size && item.size !== 'غير محدد') txt += ` (${item.size})`;
+    // ✅ إضافة المقاس لو موجود
+    if (item.size && item.size !== 'غير محدد') {
+        txt += ` (${item.size})`;
+    }
     return txt.trim();
 }
 
@@ -5715,17 +5724,25 @@ function stripLeadingZero(phone) {
 
     function fmtProductCell(item) {
     if (!item || !item.name) return '';
-    let txt = item.name;
+    const qty = Number(item.qty || 1);
+    let txt = '';
+    
+    // ✅ إضافة رقم الكمية قبل اسم المنتج لو أكبر من 1
+    if (qty > 1) {
+        txt += `${qty} `;
+    }
+    txt += item.name;
+    
+    // ✅ اللون
+    if (item.color) txt += ` - ${item.color}`;
+    
     const w = item.customerWeight;
     const wMax = item.customerWeightMax;
     const l = item.customerLength;
     if (w && wMax && wMax !== w) txt += ` من ${w} إلى ${wMax}`;
     else if (w) txt += ` ${w}`;
     if (l) txt += ` / ${l}`;
-    // ✅ إضافة المقاس لو موجود
-    if (item.size && item.size !== 'غير محدد') {
-        txt += ` (${item.size})`;
-    }
+    if (item.size && item.size !== 'غير محدد') txt += ` (${item.size})`;
     return txt.trim();
 }
 
