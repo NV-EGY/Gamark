@@ -2904,6 +2904,24 @@ if (o._phoneToSave) {
                 continue;
             }
 
+                // ✅ لو رقم غير مصري → نطلب تأكيد فردي (زي المكرر)
+    if (order._nonEgyptianPhone) {
+        const proceed = await showPasteConfirm(`
+            <div style="text-align: center; font-size: 14px; line-height: 1.7;">
+                <strong style="color: #e67e22; font-size: 16px;">⚠️ رقم هاتف غير مصري</strong><br><br>
+                <b>العميل:</b> ${order.customerName}<br>
+                <b>الرقم:</b> <span style="direction: ltr; display: inline-block;">${order.rawPhone || '—'}</span><br><br>
+                <span style="color: #666;">الرقم غير مطابق للصيغة المصرية (01xxxxxxxxx)<br>هل تريد إضافته على أي حال؟</span>
+            </div>
+        `);
+        if (!proceed) {
+            showPasteAlert(`⏭️ تم تخطي "${order.customerName}" (رقم غير مصري)`, 'info');
+            skipped++;
+            continue;
+        }
+    }
+
+
             // لو مكرر → نطلب تأكيد فردي
             if (order._duplicate) {
                 const proceed = await showPasteConfirm(`
