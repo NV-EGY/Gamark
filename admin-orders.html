@@ -2030,6 +2030,28 @@ function parseSizes(value) {
     return splitProductValues(value);
 }
 
+// ===== التحقق: هل القيمة دي مقاس مش وزن/طول؟ =====
+function isSizeValue(value) {
+    if (value === null || value === undefined) return false;
+    const trimmed = String(value).trim();
+    if (!trimmed) return false;
+
+    // ✅ أنماط المقاسات: S, M, L, XL, XXL, 2XL, 4XL, 5XL, XXXXL ...
+    if (/^\d*\s*[SsMmLlXx]+$/i.test(trimmed)) return true;
+
+    // ✅ شيل كلمات الوزن/الطول والوصلات، ونشوف الفاضي
+    const cleaned = trimmed
+        .replace(/(?:من|إلى|الى|إلي|الي|to|الوزن|الطول|كجم|كيلو|كيلوجرام|سم|سنتيمتر)/gi, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+    // ✅ لو بعد الشيل مفيش غير أرقام وفواصل → وزن/طول
+    if (cleaned === '' || /^[\d\s\/\-.]+$/.test(cleaned)) return false;
+
+    // ✅ غير كده → مقاس
+    return true;
+}
+
 // ===== تحليل نص اللصق → مصفوفة طلبات =====
 function parseOrdersFromPaste(text) {
     const orders = [];
@@ -2259,14 +2281,37 @@ function parseOrderBlock(block) {
                 order.sizeRaw = value;
                 order.sizes = parseSizes(value);
                 lastKey = 'size';
-            } else if (key.includes('وزن') || key.includes('طول')) {
-                if (lastKey === 'wl' && wlBuffer !== null) {
-                    wlBuffer += ' ' + line;
-                } else {
-                    wlBuffer = value;
-                    lastKey = 'wl';
-                }
-            } else if (key.includes('سعر')) {
+           } else if (key.includes('وزن') || key.includes('طول')) {
+    // ✅ نقسم على الفاصلة ونتحقق من كل جزء
+    const parts = value.split(/\s*[،,]\s*/).filter(Boolean);
+    const sizeParts = [];
+    const weightParts = [];
+
+    for (const part of parts) {
+        if (isSizeValue(part)) sizeParts.push(part);
+        else weightParts.push(part);
+    }
+
+    // ✅ أضف أجزاء المقاسات لخانة المقاسات
+    if (sizeParts.length > 0) {
+        const sizesStr = sizeParts.join(', ');
+        order.sizeRaw = (order.sizeRaw ? order.sizeRaw + ', ' : '') + sizesStr;
+        order.sizes = parseSizes(order.sizeRaw);
+    }
+
+    // ✅ عالج أجزاء الوزن/الطول كالعادة
+    if (weightParts.length > 0) {
+        const weightStr = weightParts.join(' ');
+        if (lastKey === 'wl' && wlBuffer !== null) {
+            wlBuffer += ' ' + weightStr;
+        } else {
+            wlBuffer = weightStr;
+            lastKey = 'wl';
+        }
+    } else {
+        lastKey = 'size';
+    }
+} else if (key.includes('سعر')) {
                 const p = parseFloat(toEnglishDigits(value));
                 order.price = isNaN(p) ? null : p;
                 order._hasPrice = true;
