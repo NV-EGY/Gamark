@@ -2104,42 +2104,37 @@ function mergeIdenticalItems(items) {
 
 // ═══════════════════════════════════════════════════════
 // 🧩 توزيع المقاسات والأوزان على المنتجات (Index-Based)
+// ✅ يدعم: كل منتج ليه مقاس، كل منتج ليه وزن، أو ميكس (بعضهم مقاس وبعضهم وزن)
 // ═══════════════════════════════════════════════════════
 function resolveOrderAttributes(order) {
     const products = order.products || [];
     const N = products.length;
 
-    if (N === 0) {
-        return { error: 'لا توجد منتجات محددة' };
-    }
+    if (N === 0) return { error: 'لا توجد منتجات محددة' };
 
     const sizes   = order.sizes   || [];
     const weights = order.weights || [];
+    const totalAttrs = sizes.length + weights.length;
 
-    // ✅ التحقق: عدد المقاسات لازم يطابق عدد المنتجات (أو صفر)
-    if (sizes.length > 0 && sizes.length !== N) {
-        return {
-            error: `عدد المقاسات (${sizes.length}) مش مطابق لعدد المنتجات (${N}). لازم تكتب ${N} مقاس أو تسيبها فاضية.`
-        };
-    }
+    let items = [];
 
-    // ✅ التحقق: عدد الأوزان/الأطوال لازم يطابق عدد المنتجات (أو صفر)
-    if (weights.length > 0 && weights.length !== N) {
-        return {
-            error: `عدد الأوزان/الأطوال (${weights.length}) مش مطابق لعدد المنتجات (${N}). لازم تكتب ${N} وزن/طول أو تسيبها فاضية.`
-        };
-    }
+    // ═══════════════════════════════════════════════════
+    // ✅ حالة 1: منتج واحد
+    // ═══════════════════════════════════════════════════
+    if (N === 1) {
+        // منتج واحد ممكن يكون ليه مقاس ووزن مع بعض (سطرين)
+        // لكن مينفعش يبقى فيه أكتر من مقاس أو أكتر من وزن
+        if (sizes.length > 1 || weights.length > 1) {
+            return { error: `منتج واحد فقط لكن في ${sizes.length} مقاس و ${weights.length} وزن. لازم على الأكثر مقاس واحد ووزن واحد.` };
+        }
 
-    // ✅ التوزيع بالفهرس (بدون fallback تلقائي لسعر الطلب — نتركه للتحقق تحت)
-    const items = [];
-    for (let i = 0; i < N; i++) {
-        const p = products[i];
-        const s = sizes[i] || p.size || null;
-        const w = weights[i] || { weight: null, weightMax: null, length: null };
+        const p = products[0];
+        const s = sizes[0] || p.size || null;
+        const w = weights[0] || { weight: null, weightMax: null, length: null };
 
         items.push({
             name: p.name,
-            price: (p.price != null) ? p.price : null,
+            price: p.price != null ? p.price : null,
             color: p.color || null,
             size: s ? String(s).trim() : null,
             weight: w.weight,
@@ -2147,27 +2142,120 @@ function resolveOrderAttributes(order) {
             length: w.length,
             qty: p.qty || 1
         });
+
+        if (order.price != null) items[0].price = order.price;
+    }
+    // ═══════════════════════════════════════════════════
+    // ✅ حالة 2: كل منتج ليه مقاس ووزن
+    // ═══════════════════════════════════════════════════
+    else if (sizes.length === N && weights.length === N) {
+        for (let i = 0; i < N; i++) {
+            const p = products[i];
+            items.push({
+                name: p.name,
+                price: p.price != null ? p.price : null,
+                color: p.color || null,
+                size: String(sizes[i]).trim(),
+                weight: weights[i].weight,
+                weightMax: weights[i].weightMax,
+                length: weights[i].length,
+                qty: p.qty || 1
+            });
+        }
+    }
+    // ═══════════════════════════════════════════════════
+    // ✅ حالة 3: كل منتج ليه مقاس بس
+    // ═══════════════════════════════════════════════════
+    else if (sizes.length === N && weights.length === 0) {
+        for (let i = 0; i < N; i++) {
+            const p = products[i];
+            items.push({
+                name: p.name,
+                price: p.price != null ? p.price : null,
+                color: p.color || null,
+                size: String(sizes[i]).trim(),
+                weight: null, weightMax: null, length: null,
+                qty: p.qty || 1
+            });
+        }
+    }
+    // ═══════════════════════════════════════════════════
+    // ✅ حالة 4: كل منتج ليه وزن بس
+    // ═══════════════════════════════════════════════════
+    else if (sizes.length === 0 && weights.length === N) {
+        for (let i = 0; i < N; i++) {
+            const p = products[i];
+            items.push({
+                name: p.name,
+                price: p.price != null ? p.price : null,
+                color: p.color || null,
+                size: p.size || null,
+                weight: weights[i].weight,
+                weightMax: weights[i].weightMax,
+                length: weights[i].length,
+                qty: p.qty || 1
+            });
+        }
+    }
+    // ═══════════════════════════════════════════════════
+    // ✅ حالة 5: ميكس — مجموع (مقاسات + أوزان) = عدد المنتجات
+    // ═══════════════════════════════════════════════════
+    else if (totalAttrs === N) {
+        // ✅ الترتيب: الأوزان/الأطوال الأول (لأنها بتتكتب الأول عادةً)، بعدها المقاسات
+        // منتج 1 ياخد أول وزن، منتج 2 ياخد تاني وزن... بعد ما تخلص الأوزان، منتج ياخد أول مقاس...
+        const orderedAttrs = [
+            ...weights.map(w => ({ type: 'weight', data: w })),
+            ...sizes.map(s => ({ type: 'size', data: s }))
+        ];
+
+        for (let i = 0; i < N; i++) {
+            const p = products[i];
+            const attr = orderedAttrs[i];
+
+            if (attr.type === 'weight') {
+                items.push({
+                    name: p.name,
+                    price: p.price != null ? p.price : null,
+                    color: p.color || null,
+                    size: p.size || null,
+                    weight: attr.data.weight,
+                    weightMax: attr.data.weightMax,
+                    length: attr.data.length,
+                    qty: p.qty || 1
+                });
+            } else {
+                items.push({
+                    name: p.name,
+                    price: p.price != null ? p.price : null,
+                    color: p.color || null,
+                    size: String(attr.data).trim(),
+                    weight: null, weightMax: null, length: null,
+                    qty: p.qty || 1
+                });
+            }
+        }
+    }
+    // ═══════════════════════════════════════════════════
+    // ❌ عدم تطابق
+    // ═══════════════════════════════════════════════════
+    else {
+        return {
+            error: `عدد المقاسات (${sizes.length}) + عدد الأوزان/الأطوال (${weights.length}) = ${totalAttrs} مش مطابق لعدد المنتجات (${N}). لازم يكون المجموع ${N}.`
+        };
     }
 
     // ═══════════════════════════════════════════════════════
-    // ✅ التحقق من الأسعار (جديد)
+    // ✅ التحقق من الأسعار
     // ═══════════════════════════════════════════════════════
     if (N === 1) {
-        // 🔵 منتج واحد → استخدم السعر الكلي (خانة السعر) فقط
-        if (order.price != null) {
-            items[0].price = order.price;
-        }
-        // لو السعر كمان مش موجود → `!_hasPrice` في processPastedOrders هيلقطها
+        if (order.price != null) items[0].price = order.price;
     } else {
-        // 🔴 أكثر من منتج → كل منتج لازم يكون له سعر بين قوسين
         const missingPrices = items.filter(it => it.price == null);
         if (missingPrices.length > 0) {
             return {
                 error: `المنتجات التالية ليس لها سعر: ${missingPrices.map(it => `"${it.name}"`).join('، ')} — لازم تحدد سعر لكل منتج بين قوسين، مثال: (سعره 300)`
             };
         }
-
-        // 🔴 تحقق أن مجموع أسعار المنتجات = السعر الكلي (خانة السعر)
         if (order.price != null) {
             const sum = items.reduce((s, it) => s + ((it.price || 0) * (it.qty || 1)), 0);
             if (Math.abs(sum - order.price) > 0.01) {
@@ -2182,9 +2270,7 @@ function resolveOrderAttributes(order) {
         }
     }
 
-    // ✅ دمج المنتجات المتطابقة قبل الإرجاع
-    const mergedItems = mergeIdenticalItems(items);
-    return { items: mergedItems };
+    return { items: mergeIdenticalItems(items) };
 }
 
 function parseOrderBlock(block) {
