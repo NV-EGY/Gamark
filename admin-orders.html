@@ -2224,19 +2224,18 @@ function parseOrderBlock(block) {
                 order.govOriginal = value;
                 order.gov = matchGovernorate(value) || value;
                 lastKey = 'gov';
-            } else if (key.includes('مدين')) {
+        } else if (key.includes('مدين')) {
     order.cityOriginal = value;
-    const c = matchCity(value, order.gov);
-    order.city = c ? c.city : value;
-    order._cityUnrecognized = !c;
+    // ✅ إيقاف التصحيح التلقائي - نحتفظ بالمدينة كما كتبها المستخدم
+    order.city = value;
+    order._cityUnrecognized = false;
 
-        // ✅ كشف: لو المدينة = اسم المحافظة (والمحافظة مش بتستخدم اسمها كمدينة)
+    // ✅ كشف فقط: لو المدينة = اسم المحافظة نفسها
     if (order.gov && value) {
         const govNameNorm = normalizeArabic(order.gov).replace(/^ال/, '');
         const cityRawNorm = normalizeArabic(value).replace(/^ال/, '');
         if (govNameNorm === cityRawNorm) {
             const govCities = govData[order.gov] || [];
-            // ✅ FIX: شيل "ال" من اسم المدينة في القائمة قبل المقارنة
             const cityInList = govCities.some(city =>
                 normalizeArabic(city).replace(/^ال/, '') === cityRawNorm
             );
@@ -2246,13 +2245,9 @@ function parseOrderBlock(block) {
         }
     }
 
-    // ⚠️ تحذير: المدينة تنتمي لمحافظة مختلفة
-    if (c && order.gov && c.gov !== order.gov) {
-        order._cityGovMismatch = { cityGov: c.gov, parsedGov: order.gov };
-    }
-
     lastKey = 'city';
-            } else if (key.includes('عنوان')) {
+}
+         else if (key.includes('عنوان')) {
                 order.address = value;
                 lastKey = 'addr';
             } else if (key.includes('منتج')) {
